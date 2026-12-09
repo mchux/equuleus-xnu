@@ -47,6 +47,8 @@ def main():
     parser.add_argument('--seconds', type=int, default=300)
     parser.add_argument('--kernel', type=Path, help='explicit kernel from the current build; otherwise use the default build path')
     parser.add_argument('--flashboot', type=Path, help='explicit boot APFS image, verified with the same firmware and permission checks')
+    parser.add_argument('--boot-img', type=Path,
+                        help='loader/UEFI firmware image to package; defaults to $BOOT_IMG or work/edk2/boot-dipper.img')
     parser.add_argument('--wifi', action='store_true', help='enable Mi8 modem/ath10k station mode')
     parser.add_argument('--peripherals', action='store_true', help='compatibility option: battery, torch and haptics are enabled by default')
     parser.add_argument('--persist', action='store_true',
@@ -65,11 +67,18 @@ def main():
     if not 60 <= args.seconds <= 1800:
         raise SystemExit('Use a bounded run between 60 and 1800 seconds')
     k = ROOT / 'work/hackios'
+    # The packager was written for the Mi 8 (dipper): its UEFI image was a fixed path. Other boards keep the
+    # upstream default and point the packager at their own build through $BOOT_IMG or --boot-img.
+    # boot-img was: ROOT / 'work/edk2/boot-dipper.img'
+    boot_img = (args.boot_img
+                or (Path(os.environ['BOOT_IMG']) if os.environ.get('BOOT_IMG') else None)
+                or ROOT / 'work/edk2/boot-dipper.img')
     inputs = {
         'kernel.macho': args.kernel or k / 'xnu-src/xnu-8796.121.2/BUILD/obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837',
         'root.apfs': k / 'userland/root.apfs',
         'flashboot.apfs': args.flashboot or k / 'userland/flashboot.apfs',
-        'boot-dipper.img': ROOT / 'work/edk2/boot-dipper.img',
+        # Keyed by file name so the output copy keeps the source image's board name (boot-dipper.img upstream).
+        boot_img.name: boot_img,
         'loader.efi': k / 'xnuloader/loader.efi',
     }
     for name, path in inputs.items():
